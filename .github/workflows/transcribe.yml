@@ -1,0 +1,52 @@
+name: 音声の文字起こし（読みの確認用）
+
+# 2026-12-23：NotebookLM の音声解説の読み違いを確かめるため。公開リポジトリなので Actions の時間は無料枠に数えられない。
+#   transcribe/<名>/<日付>/audio.<拡張子> を push → 同じフォルダに transcript.txt・transcript.json ができる。
+#   置いてよいのは、公開する動画の音声だけ。
+on:
+  push:
+    branches: [main]
+    paths: ["transcribe/*/*/audio.*"]
+  workflow_dispatch:
+    inputs:
+      dir:
+        description: "transcribe/<名>/<日付>"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: transcribe
+  cancel-in-progress: false
+
+jobs:
+  transcribe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.cache/huggingface
+          key: whisper-${{ runner.os }}-v1
+      - run: sudo apt-get install -y -q ffmpeg >/dev/null && pip install -q faster-whisper numpy
+      - name: 文字起こし
+        run: |
+          if [ -n "${{ github.event.inputs.dir }}" ]; then DIRS="${{ github.event.inputs.dir }}"; else
+            DIRS=$(git diff --name-only HEAD~1 HEAD -- 'transcribe/*/*/audio.*' | xargs -r -n1 dirname | sort -u); fi
+          for d in $DIRS; do rm -f "$d/transcript.json" "$d/transcript.txt"; python3 tools/transcribe.py "$d"; done
+      - name: 保存
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add transcribe
+          git commit -qm "文字起こし" || exit 0
+          for i in 1 2 3 4 5; do git pull --rebase -q && git push -q && exit 0; sleep 7; done; exit 1
