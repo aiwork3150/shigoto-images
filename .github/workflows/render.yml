@@ -1,0 +1,80 @@
+name: 動画を作る（ことは・ミナ／VOICEVOX）
+
+# 2026-12-23：GitHub Actions の無料枠を守るため、ことは・ミナの動画づくりを公開リポジトリ（ここ）で行う。
+#   ショート：render/<kotoha|mina>/short/<日付>/short.json（＋背景画像）を push → shorts/<名>/<日付>.mp4
+#   長い動画：render/<kotoha|mina>/long/<日付>/long.json（＋画像・thumb.jpg）を push → long/<名>/<日付>.mp4・<日付>_thumb.png
+#   作る道具（make_short.py・make_long.py・アイコン）は render/<名>/tool/。正本は note-renai-kit・note-spi-kit の scripts/。
+on:
+  push:
+    branches: [main]
+    paths: ["render/*/short/*/short.json", "render/*/long/*/long.json"]
+  workflow_dispatch:
+    inputs:
+      path:
+        description: "render/<kotoha|mina>/<short|long>/<日付>"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: render
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    services:
+      voicevox:
+        image: voicevox/voicevox_engine:cpu-latest
+        ports: ["50021:50021"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: 作るものを決める
+        id: d
+        run: |
+          p="${{ github.event.inputs.path }}"
+          if [ -z "$p" ]; then
+            p=$(git diff --name-only HEAD~1 HEAD -- 'render/*/short/*/short.json' 'render/*/long/*/long.json' | head -1 | xargs -r dirname)
+          fi
+          test -n "$p"
+          acct=$(echo "$p" | cut -d/ -f2); kind=$(echo "$p" | cut -d/ -f3); d=$(echo "$p" | cut -d/ -f4)
+          case "$acct" in kotoha|mina) ;; *) echo "名前が違います: $acct"; exit 1;; esac
+          case "$kind" in short|long) ;; *) echo "種類が違います: $kind"; exit 1;; esac
+          echo "path=$p" >> "$GITHUB_OUTPUT"; echo "acct=$acct" >> "$GITHUB_OUTPUT"; echo "kind=$kind" >> "$GITHUB_OUTPUT"; echo "date=$d" >> "$GITHUB_OUTPUT"
+          echo "作るもの: $acct $kind $d"
+      - name: 道具を入れる
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-cjk fonts-noto-color-emoji ffmpeg > /dev/null
+          npm i -s --no-audit --no-fund --prefix /tmp/fonts @fontsource/zen-maru-gothic @fontsource/shippori-mincho-b1 @fontsource/zen-kaku-gothic-new > /dev/null || true
+      - name: 声のエンジンを待つ
+        run: |
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:50021/version && exit 0; sleep 3; done; exit 1
+      - name: 動画を作る
+        env:
+          FONTS_DIR: /tmp/fonts/node_modules/@fontsource
+        run: |
+          p="${{ steps.d.outputs.path }}"; acct="${{ steps.d.outputs.acct }}"
+          if [ "${{ steps.d.outputs.kind }}" = short ]; then
+            python3 "render/$acct/tool/scripts/make_short.py" "$p"
+          else
+            python3 "render/$acct/tool/scripts/make_long.py" "$p"
+          fi
+      - name: 保存する
+        run: |
+          p="${{ steps.d.outputs.path }}"; acct="${{ steps.d.outputs.acct }}"; d="${{ steps.d.outputs.date }}"
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          if [ "${{ steps.d.outputs.kind }}" = short ]; then
+            mkdir -p "shorts/$acct"; mv "$p/short.mp4" "shorts/$acct/$d.mp4"
+            git add "shorts/$acct/$d.mp4" "$p/short_meta.json" "$p/voice_policy.md"
+          else
+            mkdir -p "long/$acct"; mv "$p/long.mp4" "long/$acct/$d.mp4"; mv "$p/thumb.png" "long/$acct/${d}_thumb.png"
+            git add "long/$acct/$d.mp4" "long/$acct/${d}_thumb.png" "$p/long_meta.json" "$p/voice_policy.md"
+          fi
+          git commit -qm "動画を作成（$acct ${{ steps.d.outputs.kind }} $d）"
+          for i in 1 2 3 4 5; do git pull --rebase -q && git push -q && exit 0; sleep 7; done; exit 1
