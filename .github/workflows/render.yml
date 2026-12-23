@@ -71,10 +71,10 @@ jobs:
           git config user.email "github-actions@users.noreply.github.com"
           if [ "${{ steps.d.outputs.kind }}" = short ]; then
             mkdir -p "shorts/$acct"; mv "$p/short.mp4" "shorts/$acct/$d.mp4"
-            git add "shorts/$acct/$d.mp4" "$p/short_meta.json" "$p/voice_policy.md"
+            git add "shorts/$acct/$d.mp4" "$p/short_meta.json" "$p/voice_policy.md" "$p/reading_check.md"
           else
             mkdir -p "long/$acct"; mv "$p/long.mp4" "long/$acct/$d.mp4"; mv "$p/thumb.png" "long/$acct/${d}_thumb.png"
-            git add "long/$acct/$d.mp4" "long/$acct/${d}_thumb.png" "$p/long_meta.json" "$p/voice_policy.md"
+            git add "long/$acct/$d.mp4" "long/$acct/${d}_thumb.png" "$p/long_meta.json" "$p/voice_policy.md" "$p/reading_check.md"
           fi
           git commit -qm "動画を作成（$acct ${{ steps.d.outputs.kind }} $d）"
           for i in 1 2 3 4 5; do git pull --rebase -q && git push -q && exit 0; sleep 7; done; exit 1

@@ -38,7 +38,7 @@ import tempfile
 import wave
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from make_short import THEMES, api, speaker_id, synth, CHROME, ROOT  # noqa: E402
+from make_short import THEMES, api, speaker_id, synth, CHROME, ROOT, write_reading_report  # noqa: E402
 
 W, H = 1920, 1080
 END_SEC = 20.0
@@ -268,6 +268,7 @@ def main(d):
     if not MOCK:
         policy = json.loads(api("/speaker_info", params={"speaker_uuid": uuid})).get("policy", "")
         open(os.path.join(d, "voice_policy.md"), "w", encoding="utf-8").write(policy)
+    write_reading_report(d)
     shutil.rmtree(tmp)
     print(json.dumps({"long": out, "seconds": round(total, 1), "chapters": chapters}, ensure_ascii=False))
     if len(chapters) < 3:

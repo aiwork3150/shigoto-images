@@ -26,6 +26,7 @@ VOICEVOX エンジン（http://127.0.0.1:50021）が動いていること。GitH
 """
 import html
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -90,9 +91,57 @@ def read_fix(text):
     return text
 
 
+# 読みの確認（2026-12-23 運営者「読みが不安なものは、毎回確認してほしい」）
+# 読み上げた文ごとに、VOICEVOX が実際に読んだカナを記録し、読み違えやすい語を含む文に印を付けて reading_check.md に出す。
+READ_LOG = []
+WATCH_PATH = os.path.join(ROOT, "data", "read_watch.json")
+WATCH_DEFAULT = ["今日", "明日", "昨日", "一日", "1日", "何時", "何人", "何日", "上手", "下手", "辛い", "開く", "生物", "重複", "間に",
+                 "後で", "行った", "入って", "一人", "二人", "今年", "来年", "人気", "大人", "最中", "本当", "汚れ", "人目", "目上",
+                 "新月", "満月", "上弦", "下弦", "既読", "未読", "数秘", "誕生数", "通知", "本音", "元彼", "元カレ", "一言", "一通",
+                 "初詣", "年末年始", "お正月", "素直", "大事", "分かる", "方が", "方法"]
+
+
+def _watch_words():
+    try:
+        extra = json.load(open(WATCH_PATH, encoding="utf-8"))
+    except Exception:
+        extra = []
+    return sorted(set(WATCH_DEFAULT + list(extra)), key=len, reverse=True)
+
+
+def reading_flags(text):
+    flags = []
+    if re.search(r"[A-Za-z]", text):
+        flags.append("英字")
+    if re.search(r"[0-9０-９]", text):
+        flags.append("数字")
+    hit = [w for w in _watch_words() if w in text]
+    if hit:
+        flags.append("要確認の語：" + "・".join(hit[:6]))
+    return flags
+
+
+def write_reading_report(d):
+    lines = ["# 読みの確認", "",
+             "VOICEVOX が実際に読んだカナ（' はアクセント、/ と 、 は区切り）。印のある文は、読み違いがないか必ず目で確かめる。",
+             "読み違いがあれば data/read_fix.json に「語」→「よみ」を足して作り直す（shigoto-images の render/<名>/tool/data/ にも同じものを置く）。", ""]
+    n = sum(1 for r in READ_LOG if r["flags"])
+    lines.insert(1, f"確認が必要な文：{n} / {len(READ_LOG)}")
+    for i, r in enumerate(READ_LOG, 1):
+        mark = "⚠ " + "／".join(r["flags"]) if r["flags"] else "OK"
+        lines += [f"## {i}. {mark}", f"- 字幕：{r['text']}"]
+        if r["fixed"] != r["text"]:
+            lines.append(f"- 置きかえ後：{r['fixed']}")
+        lines += [f"- 読み：{r['kana']}", ""]
+    open(os.path.join(d, "reading_check.md"), "w", encoding="utf-8").write("\n".join(lines))
+    print(f"[読みの確認] 確認が必要な文 {n} / {len(READ_LOG)}（reading_check.md）")
+
+
 def synth(text, sid, speed, out):
+    orig = text
     text = read_fix(text)
     q = json.loads(api("/audio_query", data=b"", params={"text": text, "speaker": sid}))
+    READ_LOG.append({"text": orig, "fixed": text, "kana": q.get("kana", ""), "flags": reading_flags(orig)})
     q["speedScale"] = speed
     q["prePhonemeLength"] = 0.15
     q["postPhonemeLength"] = 0.35
@@ -260,6 +309,7 @@ def main(d):
                "credit": f"VOICEVOX:{spec['voice']}"}, open(os.path.join(d, "short_meta.json"), "w", encoding="utf-8"),
               ensure_ascii=False, indent=1)
     open(os.path.join(d, "voice_policy.md"), "w", encoding="utf-8").write(policy)
+    write_reading_report(d)
     shutil.rmtree(tmp)
     print(json.dumps({"short": out, "seconds": round(total, 1)}, ensure_ascii=False))
     if not 10 <= total <= 59:

@@ -10,7 +10,7 @@ long.json の形:
 {
   "theme": "kotoha",                      # kotoha / mina（make_short.py と同じ）
   "name": "恋のLINE相談室 ことは", "tag": "今週のLINE相談まとめ",
-  "voice": "波音リツ", "style": "ノーマル", "speed": 1.05,
+  "voice": "四国めたん", "style": "あまあま", "speed": 1.05,   # ことはの声（2026-12-23〜）
   "title": "動画のタイトル（説明欄・サムネイルの元）",
   "thumb": {"text": "サムネイルの大きな文字\\n2行まで", "img": "thumb.jpg"},
   "scenes": [
@@ -38,7 +38,7 @@ import tempfile
 import wave
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from make_short import THEMES, api, speaker_id, synth, CHROME, ROOT  # noqa: E402
+from make_short import THEMES, api, speaker_id, synth, CHROME, ROOT, write_reading_report  # noqa: E402
 
 W, H = 1920, 1080
 END_SEC = 20.0
@@ -213,9 +213,11 @@ def ts(sec):
 def main(d):
     d = os.path.abspath(d)
     spec = json.load(open(os.path.join(d, "long.json"), encoding="utf-8"))
-    t = THEMES[spec.get("theme", "kotoha")]
-    # ショートのデザイン一新（2026-12-23）で THEMES から消えた色の名前を、新しい色で補う
-    t = {"chip": t["accent"], "line": t["accent"], "sub": t.get("metaink", t["ink"]), **t}
+    t = dict(THEMES[spec.get("theme", "kotoha")])
+    # make_short.py のデザイン一新（2026-12-22）で消えた色の名前を、新しい色から補う
+    t.setdefault("chip", t["accent"])
+    t.setdefault("sub", t.get("metaink", t["ink"]))
+    t.setdefault("line", t["accent"])  # 直した一通の吹き出し（白文字）
     icon = "file://" + os.path.join(ROOT, "assets", "icon_face.jpg")
     if MOCK:
         sid = uuid = None
@@ -266,6 +268,7 @@ def main(d):
     if not MOCK:
         policy = json.loads(api("/speaker_info", params={"speaker_uuid": uuid})).get("policy", "")
         open(os.path.join(d, "voice_policy.md"), "w", encoding="utf-8").write(policy)
+    write_reading_report(d)
     shutil.rmtree(tmp)
     print(json.dumps({"long": out, "seconds": round(total, 1), "chapters": chapters}, ensure_ascii=False))
     if len(chapters) < 3:
