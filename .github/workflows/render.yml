@@ -3,7 +3,7 @@ name: 動画を作る（ことは・ミナ／VOICEVOX）
 # 2026-12-23：GitHub Actions の無料枠を守るため、ことは・ミナの動画づくりを公開リポジトリ（ここ）で行う。
 #   ショート：render/<kotoha|mina>/short/<日付>/short.json（＋背景画像）を push → shorts/<名>/<日付>.mp4
 #   長い動画：render/<kotoha|mina>/long/<日付>/long.json（＋画像・thumb.jpg）を push → long/<名>/<日付>.mp4・<日付>_thumb.png
-#   作る道具（make_short.py・make_long.py・アイコン）は render/<名>/tool/。正本は note-renai-kit・note-spi-kit の scripts/。
+#   作る道具（make_short.py・make_long.py・アイコン）は render/<名>/tool/。正本は note-renai-kit・note-spi-kit の scripts/。写すときは必ず kit の scripts/sync_tool.sh を使う（試し作り tool-test.yml が動く）。
 on:
   push:
     branches: [main]
