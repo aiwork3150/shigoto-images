@@ -1,0 +1,50 @@
+name: 動画を作る（家計やりくり／VOICEVOX）
+
+# 2026-12-28：非公開リポジトリの Actions が止まっている間、家計やりくりの YouTube ショートをここで作る。
+#   render/kakei/jobs/ids.txt に media-queue の id を空白区切りで書いて push → shorts/kakei/<id>.mp4
+#   道具は render/kakei/tool/（正本は note-kakei-kit の scripts/make_media.py と posts/media-queue.json）。
+on:
+  push:
+    branches: [main]
+    paths: ["render/kakei/jobs/ids.txt"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: render
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    services:
+      voicevox:
+        image: voicevox/voicevox_engine:cpu-latest
+        ports: ["50021:50021"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: 道具を入れる
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-cjk fonts-noto-cjk-extra fonts-noto-color-emoji ffmpeg > /dev/null
+          pip install -q pillow
+      - name: 声のエンジンを待つ
+        run: |
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:50021/version && exit 0; sleep 3; done; exit 1
+      - name: 動画を作る
+        run: |
+          mkdir -p shorts/kakei
+          for id in $(cat render/kakei/jobs/ids.txt); do
+            python3 render/kakei/tool/scripts/make_media.py "$id" "/tmp/out/$id"
+            mv "/tmp/out/$id/$id.mp4" "shorts/kakei/$id.mp4"
+          done
+      - name: 保存する
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add shorts/kakei
+          git commit -qm "動画を作成（家計 $(cat render/kakei/jobs/ids.txt)）"
+          for i in 1 2 3 4 5; do git pull --rebase -q && git push -q && exit 0; sleep 7; done; exit 1
